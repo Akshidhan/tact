@@ -1,0 +1,3 @@
+-- Tact local development seed placeholder.
+-- Add idempotent seed SQL (e.g., global machine templates, daily quotes)
+-- after initial database migrations are created.
