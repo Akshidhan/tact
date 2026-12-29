@@ -1,3 +1,4 @@
--- Tact local development seed placeholder.
--- Add idempotent seed SQL (e.g., global machine templates, daily quotes)
--- after initial database migrations are created.
+-- Preview / local-only seed file.
+-- Production global catalogs (machine_templates & daily_quotes) live in
+-- supabase/migrations/20261229000004_seed_global_catalogs.sql so Supabase
+-- GitHub Integration applies them to BOTH production and preview branches.
