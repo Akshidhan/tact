@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { createSupabaseServerFetch } from "@/lib/supabase/fetch";
 import type { Database } from "@/types/database";
 
 const PROTECTED_APP_PREFIXES = [
@@ -35,6 +36,9 @@ export async function updateSession(request: NextRequest) {
     supabaseUrl,
     supabasePublishableKey,
     {
+      global: {
+        fetch: createSupabaseServerFetch(),
+      },
       cookies: {
         getAll() {
           return request.cookies.getAll();

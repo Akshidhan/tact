@@ -28,8 +28,13 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
   if (value instanceof Error) {
     const extra = value as Error & {
       code?: unknown;
+      errno?: unknown;
+      syscall?: unknown;
+      address?: unknown;
+      port?: unknown;
       status?: unknown;
       cause?: unknown;
+      errors?: unknown;
     };
     const stackLines = value.stack
       ?.split("\n")
@@ -41,9 +46,20 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
       name: value.name,
       message: sanitizeValue(value.message, depth + 1),
       ...(extra.code !== undefined ? { code: String(extra.code) } : {}),
+      ...(extra.errno !== undefined ? { errno: Number(extra.errno) } : {}),
+      ...(extra.syscall !== undefined
+        ? { syscall: String(extra.syscall) }
+        : {}),
+      ...(extra.address !== undefined
+        ? { address: String(extra.address) }
+        : {}),
+      ...(extra.port !== undefined ? { port: Number(extra.port) } : {}),
       ...(extra.status !== undefined ? { status: Number(extra.status) } : {}),
       ...(extra.cause !== undefined
         ? { cause: sanitizeValue(extra.cause, depth + 1) }
+        : {}),
+      ...(Array.isArray(extra.errors)
+        ? { errors: sanitizeValue(extra.errors, depth + 1) }
         : {}),
       ...(stackLines ? { stack: sanitizeValue(stackLines, depth + 1) } : {}),
     };

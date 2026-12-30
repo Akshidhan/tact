@@ -35,13 +35,17 @@ describe("logger & sanitization", () => {
     errorSpy.mockRestore();
   });
 
-  it("serializes nested Error causes and status codes", async () => {
+  it("serializes nested Error causes, network fields, and AggregateError lists", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const rootCause = Object.assign(new Error("connect ETIMEDOUT"), {
       code: "ETIMEDOUT",
+      errno: -110,
+      syscall: "connect",
+      port: 443,
     });
-    const wrapper = Object.assign(new Error("fetch failed", { cause: rootCause }), {
+    const aggregate = new AggregateError([rootCause], "All attempts failed");
+    const wrapper = Object.assign(new Error("fetch failed", { cause: aggregate }), {
       status: 0,
     });
 
@@ -52,13 +56,19 @@ describe("logger & sanitization", () => {
       error: {
         message: string;
         status: number;
-        cause: { message: string; code: string };
+        cause: {
+          name: string;
+          errors: Array<{ code: string; errno: number; syscall: string; port: number }>;
+        };
       };
     };
 
     expect(parsed.error.message).toBe("fetch failed");
     expect(parsed.error.status).toBe(0);
-    expect(parsed.error.cause.code).toBe("ETIMEDOUT");
+    expect(parsed.error.cause.name).toBe("AggregateError");
+    expect(parsed.error.cause.errors[0]?.code).toBe("ETIMEDOUT");
+    expect(parsed.error.cause.errors[0]?.syscall).toBe("connect");
+    expect(parsed.error.cause.errors[0]?.port).toBe(443);
 
     errorSpy.mockRestore();
   });
