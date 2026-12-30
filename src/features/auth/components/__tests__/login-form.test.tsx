@@ -5,6 +5,7 @@ import { LoginForm } from "@/features/auth/components/login-form";
 
 vi.mock("@/features/auth/actions", () => ({
   signInWithPasswordAction: vi.fn(async () => ({ status: "idle" })),
+  resendConfirmationAction: vi.fn(async () => ({ status: "idle" })),
 }));
 
 describe("LoginForm accessibility & autofill", () => {
@@ -31,10 +32,16 @@ describe("LoginForm accessibility & autofill", () => {
     expect(toggle).toHaveAccessibleName("Hide password");
   });
 
-  it("announces callback auth errors via role=alert", () => {
-    render(<LoginForm callbackError />);
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      /could not be verified/i,
-    );
+  it("announces callback auth errors via role=alert with resend confirmation button", () => {
+    render(<LoginForm callbackError="link_expired" />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/expired/i);
+    expect(
+      screen.getByRole("button", { name: /resend confirmation email/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("explains cross-browser PKCE errors clearly", () => {
+    render(<LoginForm callbackError="pkce_missing" />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/different browser/i);
   });
 });

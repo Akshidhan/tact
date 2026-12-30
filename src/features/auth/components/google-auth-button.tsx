@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { reportClientLog } from "@/lib/logger.client";
 import { createClient } from "@/lib/supabase/client";
 
 export function GoogleAuthButton({
@@ -32,15 +33,23 @@ export function GoogleAuthButton({
       });
 
       if (error) {
+        void reportClientLog({
+          event: "auth.google_oauth_failed",
+          meta: { code: error.code ?? null, message: error.message },
+        });
         toast.error(error.message || "Google sign-in failed.");
         setIsPending(false);
       }
     } catch (error) {
-      toast.error(
+      const message =
         error instanceof Error
           ? error.message
-          : "Google sign-in is unavailable.",
-      );
+          : "Google sign-in is unavailable.";
+      void reportClientLog({
+        event: "auth.google_oauth_exception",
+        meta: { message },
+      });
+      toast.error(message);
       setIsPending(false);
     }
   }

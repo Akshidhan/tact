@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Loader2, MailCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
+  resendConfirmationAction,
   signUpWithPasswordAction,
   type AuthActionState,
 } from "@/features/auth/actions";
@@ -27,6 +28,10 @@ const INITIAL_STATE: AuthActionState = { status: "idle" };
 export function SignupForm() {
   const [state, action, pending] = useActionState(
     signUpWithPasswordAction,
+    INITIAL_STATE,
+  );
+  const [resendState, resendAction, resendPending] = useActionState(
+    resendConfirmationAction,
     INITIAL_STATE,
   );
 
@@ -42,7 +47,55 @@ export function SignupForm() {
           </h1>
           <CardDescription>{state.message}</CardDescription>
         </CardHeader>
-        <CardFooter>
+
+        <CardContent>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Open the confirmation link in this same browser. Didn&apos;t receive
+            it or did your email app expire it? Send another link below.
+          </p>
+
+          {resendState.status === "success" && resendState.message ? (
+            <div
+              role="status"
+              className="rounded-lg border border-success/40 bg-success/10 px-3.5 py-2.5 text-sm text-success"
+            >
+              {resendState.message}
+            </div>
+          ) : null}
+
+          {resendState.status === "error" && resendState.message ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+            >
+              {resendState.message}
+            </div>
+          ) : null}
+        </CardContent>
+
+        <CardFooter className="flex flex-col gap-2.5">
+          {state.email ? (
+            <form action={resendAction} className="w-full">
+              <input type="hidden" name="email" value={state.email} />
+              <Button
+                type="submit"
+                variant="secondary"
+                size="lg"
+                className="w-full"
+                disabled={resendPending}
+              >
+                {resendPending ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <MailCheck className="size-4" aria-hidden="true" />
+                )}
+                <span>
+                  {resendPending ? "Resending..." : "Resend confirmation email"}
+                </span>
+              </Button>
+            </form>
+          ) : null}
+
           <Button asChild variant="outline" size="lg" className="w-full">
             <Link href="/login">Back to sign in</Link>
           </Button>

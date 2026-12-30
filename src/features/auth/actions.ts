@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { logger, maskEmail } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
 import {
   forgotPasswordSchema,
@@ -15,6 +16,7 @@ export type AuthActionState = {
   status: "idle" | "error" | "success";
   message?: string;
   fieldErrors?: Record<string, string[]>;
+  email?: string;
 };
 
 async function getRequestOrigin(): Promise<string> {
@@ -63,7 +65,8 @@ export async function signInWithPasswordAction(
   let supabase;
   try {
     supabase = await createClient();
-  } catch {
+  } catch (err) {
+    await logger.error("auth.signin.client_init_failed", { error: err });
     return {
       status: "error",
       message: "Supabase is not configured yet. Add credentials to .env.local.",
@@ -76,11 +79,30 @@ export async function signInWithPasswordAction(
   });
 
   if (error) {
+    await logger.warn("auth.signin.failed", {
+      email: maskEmail(parsed.data.email),
+      error,
+    });
+
+    if (error.code === "email_not_confirmed") {
+      return {
+        status: "error",
+        message:
+          "Your email is not confirmed yet. Click below to resend a confirmation link.",
+        email: parsed.data.email,
+      };
+    }
+
     return {
       status: "error",
       message: "Invalid email or password. Please try again.",
+      email: parsed.data.email,
     };
   }
+
+  await logger.info("auth.signin.success", {
+    userId: data.user?.id ?? null,
+  });
 
   if (data.user) {
     const { data: profile } = await supabase
@@ -118,7 +140,8 @@ export async function signUpWithPasswordAction(
   let supabase;
   try {
     supabase = await createClient();
-  } catch {
+  } catch (err) {
+    await logger.error("auth.signup.client_init_failed", { error: err });
     return {
       status: "error",
       message: "Supabase is not configured yet. Add credentials to .env.local.",
@@ -126,6 +149,7 @@ export async function signUpWithPasswordAction(
   }
 
   const origin = await getRequestOrigin();
+  const emailRedirectTo = `${origin}/auth/callback`;
 
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
@@ -134,16 +158,27 @@ export async function signUpWithPasswordAction(
       data: parsed.data.displayName
         ? { display_name: parsed.data.displayName }
         : undefined,
-      emailRedirectTo: `${origin}/auth/callback`,
+      emailRedirectTo,
     },
   });
 
   if (error) {
+    await logger.error("auth.signup.failed", {
+      email: maskEmail(parsed.data.email),
+      emailRedirectTo,
+      error,
+    });
     return {
       status: "error",
       message: error.message || "Unable to create your account right now.",
     };
   }
+
+  await logger.info("auth.signup.success", {
+    userId: data.user?.id ?? null,
+    hasSession: Boolean(data.session),
+    emailRedirectTo,
+  });
 
   if (data.session) {
     redirect("/onboarding");
@@ -153,6 +188,73 @@ export async function signUpWithPasswordAction(
     status: "success",
     message:
       "Check your inbox for a confirmation link to activate your 7-day free trial.",
+    email: parsed.data.email,
+  };
+}
+
+export async function resendConfirmationAction(
+  _prevState: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const parsed = forgotPasswordSchema.safeParse({
+    email: getString(formData, "email"),
+  });
+
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message: "Enter your email address first so we know where to send it.",
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    };
+  }
+
+  let supabase;
+  try {
+    supabase = await createClient();
+  } catch (err) {
+    await logger.error("auth.resend_confirmation.client_init_failed", {
+      error: err,
+    });
+    return {
+      status: "error",
+      message: "Supabase is not configured yet. Add credentials to .env.local.",
+    };
+  }
+
+  const origin = await getRequestOrigin();
+  const emailRedirectTo = `${origin}/auth/callback`;
+
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email: parsed.data.email,
+    options: { emailRedirectTo },
+  });
+
+  if (error) {
+    await logger.warn("auth.resend_confirmation.failed", {
+      email: maskEmail(parsed.data.email),
+      emailRedirectTo,
+      error,
+    });
+    return {
+      status: "error",
+      message:
+        error.message ||
+        "Could not resend confirmation link. Wait a moment and try again.",
+      email: parsed.data.email,
+    };
+  }
+
+  await logger.info("auth.resend_confirmation.sent", {
+    email: maskEmail(parsed.data.email),
+    emailRedirectTo,
+  });
+
+  return {
+    status: "success",
+    message:
+      "Fresh confirmation link sent. Open it in this same browser to sign right in.",
+    email: parsed.data.email,
   };
 }
 
@@ -175,7 +277,10 @@ export async function requestPasswordResetAction(
   let supabase;
   try {
     supabase = await createClient();
-  } catch {
+  } catch (err) {
+    await logger.error("auth.forgot_password.client_init_failed", {
+      error: err,
+    });
     return {
       status: "error",
       message: "Supabase is not configured yet. Add credentials to .env.local.",
@@ -184,9 +289,24 @@ export async function requestPasswordResetAction(
 
   const origin = await getRequestOrigin();
 
-  await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${origin}/auth/callback?next=/auth/reset-password`,
-  });
+  const { error } = await supabase.auth.resetPasswordForEmail(
+    parsed.data.email,
+    {
+      redirectTo: `${origin}/auth/callback?next=/auth/reset-password`,
+    },
+  );
+
+  if (error) {
+    await logger.warn("auth.forgot_password.failed", {
+      email: maskEmail(parsed.data.email),
+      errorCode: error.code,
+      errorMessage: error.message,
+    });
+  } else {
+    await logger.info("auth.forgot_password.requested", {
+      email: maskEmail(parsed.data.email),
+    });
+  }
 
   // Always return a generic response to avoid revealing account existence.
   return {
@@ -215,7 +335,10 @@ export async function updatePasswordAction(
   let supabase;
   try {
     supabase = await createClient();
-  } catch {
+  } catch (err) {
+    await logger.error("auth.reset_password.client_init_failed", {
+      error: err,
+    });
     return {
       status: "error",
       message: "Supabase is not configured yet. Add credentials to .env.local.",
@@ -227,6 +350,10 @@ export async function updatePasswordAction(
   });
 
   if (error) {
+    await logger.error("auth.reset_password.failed", {
+      errorCode: error.code,
+      errorMessage: error.message,
+    });
     return {
       status: "error",
       message:
@@ -235,6 +362,7 @@ export async function updatePasswordAction(
     };
   }
 
+  await logger.info("auth.reset_password.success");
   redirect("/dashboard");
 }
 
@@ -242,8 +370,9 @@ export async function signOutAction(): Promise<void> {
   try {
     const supabase = await createClient();
     await supabase.auth.signOut();
-  } catch {
-    // Ignore when env is unconfigured and continue to /login.
+    await logger.info("auth.signout.success");
+  } catch (err) {
+    await logger.warn("auth.signout.ignored_error", { error: err });
   }
 
   redirect("/login");
