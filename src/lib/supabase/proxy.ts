@@ -2,6 +2,24 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/database";
 
+const PROTECTED_APP_PREFIXES = [
+  "/dashboard",
+  "/onboarding",
+  "/routines",
+  "/machines",
+  "/progress",
+  "/settings",
+  "/workouts",
+] as const;
+
+const GUEST_ONLY_PATHS = ["/", "/login", "/signup", "/forgot-password"] as const;
+
+function matchesPrefix(pathname: string, prefixes: readonly string[]): boolean {
+  return prefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
 export async function updateSession(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabasePublishableKey =
@@ -36,11 +54,31 @@ export async function updateSession(request: NextRequest) {
 
   // Validates JWT claims and refreshes expired auth cookies via @supabase/ssr.
   const { data } = await supabase.auth.getClaims();
+  const isAuthenticated = Boolean(data?.claims?.sub);
+  const { pathname, search } = request.nextUrl;
+
+  // Redirect unauthenticated visitors from protected app routes to /login.
+  if (matchesPrefix(pathname, PROTECTED_APP_PREFIXES) && !isAuthenticated) {
+    const loginUrl = new URL("/login", request.url);
+    const nextPath = `${pathname}${search}`;
+    if (nextPath !== "/dashboard") {
+      loginUrl.searchParams.set("next", nextPath);
+    }
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Redirect signed-in users away from guest-only pages straight into the app.
+  if (
+    isAuthenticated &&
+    GUEST_ONLY_PATHS.some((guestPath) => pathname === guestPath)
+  ) {
+    return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
 
   // Defense-in-depth gate for /admin/* routes (also re-verified via requireAdmin()).
-  if (request.nextUrl.pathname.startsWith("/admin")) {
-    if (!data?.claims?.sub) {
-      return NextResponse.redirect(new URL("/", request.url));
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    if (!isAuthenticated) {
+      return NextResponse.redirect(new URL("/login?next=/admin", request.url));
     }
 
     const { data: isAdmin, error } = await supabase.rpc(
@@ -48,7 +86,7 @@ export async function updateSession(request: NextRequest) {
     );
 
     if (error || !isAdmin) {
-      return NextResponse.redirect(new URL("/", request.url));
+      return NextResponse.redirect(new URL("/dashboard", request.url));
     }
   }
 
