@@ -3,6 +3,7 @@ import {
   getCurrentWeekDays,
   getIsoWeekday,
   getLocalIsoDate,
+  getScheduleWeeks,
   getTrialDaysRemaining,
 } from "@/features/dashboard/lib/week-schedule";
 import type { Routine, WorkoutSession } from "@/types/database";
@@ -127,5 +128,25 @@ describe("week-schedule", () => {
         now,
       ),
     ).toBe(0);
+  });
+
+  it("builds adjacent past/future weeks with only one current week flagged", () => {
+    const weeks = getScheduleWeeks({
+      localTodayIso: "2027-01-02", // Saturday
+      workoutDays: [1, 3, 6],
+      routines: [BASE_ROUTINE],
+      sessions: [BASE_SESSION],
+      weeksBefore: 1,
+      weeksAfter: 1,
+    });
+
+    expect(weeks).toHaveLength(3);
+    expect(weeks[0].isCurrentWeek).toBe(false);
+    expect(weeks[1].isCurrentWeek).toBe(true);
+    expect(weeks[2].isCurrentWeek).toBe(false);
+    expect(weeks[1].weekStartIso).toBe("2026-12-28");
+    expect(weeks[1].weekEndIso).toBe("2027-01-03");
+    expect(weeks[1].rangeLabel).toBe("Dec 28 – Jan 3");
+    expect(weeks[1].days.find((d) => d.isToday)?.dateIso).toBe("2027-01-02");
   });
 });

@@ -43,6 +43,14 @@ export type WeekDaySummary = {
   completedSessions: WorkoutSession[];
 };
 
+export type ScheduleWeek = {
+  weekStartIso: string;
+  weekEndIso: string;
+  rangeLabel: string;
+  isCurrentWeek: boolean;
+  days: WeekDaySummary[];
+};
+
 /**
  * Formats a Date into YYYY-MM-DD in the user's IANA timezone without UTC drift.
  */
@@ -84,22 +92,15 @@ export function getIsoWeekday(isoDate: string): number {
   return day === 0 ? 7 : day;
 }
 
-/**
- * Builds the Mon–Sun weekly schedule model with automatic FR-1.2 day checkmarks.
- */
-export function getCurrentWeekDays(params: {
+function buildWeekDaysFromMonday(params: {
+  mondayUtc: Date;
   localTodayIso: string;
   workoutDays: readonly number[];
-  routines: readonly Routine[];
+  activeRoutines: readonly Routine[];
   sessions: readonly WorkoutSession[];
 }): WeekDaySummary[] {
-  const { localTodayIso, workoutDays, routines, sessions } = params;
-  const activeRoutines = routines.filter((routine) => !routine.is_archived);
-  const todayUtc = parseIsoDateUtc(localTodayIso);
-  const todayIsoWeekday = getIsoWeekday(localTodayIso);
-
-  const mondayUtc = new Date(todayUtc.getTime());
-  mondayUtc.setUTCDate(todayUtc.getUTCDate() - (todayIsoWeekday - 1));
+  const { mondayUtc, localTodayIso, workoutDays, activeRoutines, sessions } =
+    params;
 
   return Array.from({ length: 7 }, (_, index) => {
     const isoDay = index + 1;
@@ -166,6 +167,90 @@ export function getCurrentWeekDays(params: {
       completedSessions,
     };
   });
+}
+
+function getMondayForIsoDate(isoDate: string): Date {
+  const dateUtc = parseIsoDateUtc(isoDate);
+  const isoWeekday = getIsoWeekday(isoDate);
+  const mondayUtc = new Date(dateUtc.getTime());
+  mondayUtc.setUTCDate(dateUtc.getUTCDate() - (isoWeekday - 1));
+  return mondayUtc;
+}
+
+/**
+ * Builds the Mon–Sun weekly schedule model with automatic FR-1.2 day checkmarks.
+ */
+export function getCurrentWeekDays(params: {
+  localTodayIso: string;
+  workoutDays: readonly number[];
+  routines: readonly Routine[];
+  sessions: readonly WorkoutSession[];
+}): WeekDaySummary[] {
+  const { localTodayIso, workoutDays, routines, sessions } = params;
+  const activeRoutines = routines.filter((routine) => !routine.is_archived);
+  const mondayUtc = getMondayForIsoDate(localTodayIso);
+
+  return buildWeekDaysFromMonday({
+    mondayUtc,
+    localTodayIso,
+    workoutDays,
+    activeRoutines,
+    sessions,
+  });
+}
+
+/**
+ * Builds a multi-week Mon–Sun range centered on the current week so users
+ * can slide horizontally across weeks while keeping the current week framed.
+ */
+export function getScheduleWeeks(params: {
+  localTodayIso: string;
+  workoutDays: readonly number[];
+  routines: readonly Routine[];
+  sessions: readonly WorkoutSession[];
+  weeksBefore?: number;
+  weeksAfter?: number;
+}): ScheduleWeek[] {
+  const {
+    localTodayIso,
+    workoutDays,
+    routines,
+    sessions,
+    weeksBefore = 2,
+    weeksAfter = 2,
+  } = params;
+  const activeRoutines = routines.filter((routine) => !routine.is_archived);
+  const currentMondayUtc = getMondayForIsoDate(localTodayIso);
+  const weeks: ScheduleWeek[] = [];
+
+  for (let offset = -weeksBefore; offset <= weeksAfter; offset += 1) {
+    const mondayUtc = new Date(currentMondayUtc.getTime());
+    mondayUtc.setUTCDate(currentMondayUtc.getUTCDate() + offset * 7);
+
+    const days = buildWeekDaysFromMonday({
+      mondayUtc,
+      localTodayIso,
+      workoutDays,
+      activeRoutines,
+      sessions,
+    });
+    const first = days[0];
+    const last = days[days.length - 1];
+    const rangeLabel =
+      first.monthShort === last.monthShort
+        ? `${first.monthShort} ${first.dayNumber} – ${last.dayNumber}`
+        : `${first.monthShort} ${first.dayNumber} – ${last.monthShort} ${last.dayNumber}`;
+
+    weeks.push({
+      weekStartIso: first.dateIso,
+      weekEndIso: last.dateIso,
+      rangeLabel,
+      isCurrentWeek: offset === 0,
+      days,
+    });
+  }
+
+  return weeks;
 }
 
 export function getTrialDaysRemaining(

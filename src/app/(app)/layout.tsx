@@ -1,5 +1,9 @@
 import { Suspense, type ReactNode } from "react";
 import { AppHeader } from "@/components/layout/app-header";
+import {
+  NavTransitionProvider,
+  SwipePageViewport,
+} from "@/components/layout/app-nav-transition";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { OfflineBanner } from "@/components/layout/offline-banner";
 
@@ -16,16 +20,18 @@ export default function AppShellLayout({ children }: { children: ReactNode }) {
       <AppHeader />
       <OfflineBanner />
 
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto w-full max-w-lg flex-1 px-4 pb-28 pt-5 outline-none"
-      >
-        {children}
-      </main>
-
       <Suspense fallback={null}>
-        <BottomNav />
+        <NavTransitionProvider>
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-lg flex-1 px-4 pb-28 pt-5 outline-none"
+          >
+            <SwipePageViewport>{children}</SwipePageViewport>
+          </main>
+
+          <BottomNav />
+        </NavTransitionProvider>
       </Suspense>
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { AlertTriangle, CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,8 @@ import { DayDetailCard } from "@/features/dashboard/components/day-detail-card";
 import { ForgeProgressCard } from "@/features/dashboard/components/forge-progress-card";
 import { WeeklyScheduleStrip } from "@/features/dashboard/components/weekly-schedule-strip";
 import {
-  getCurrentWeekDays,
   getLocalIsoDate,
+  getScheduleWeeks,
 } from "@/features/dashboard/lib/week-schedule";
 import { useDailyQuote, useNotificationPrefs } from "@/lib/queries/notifications";
 import {
@@ -28,7 +28,7 @@ export function DashboardView() {
   const { data: subscription } = useSubscription();
   const { data: progress } = useUserProgress();
   const { data: routines = [] } = useRoutines();
-  const { data: sessions = [] } = useWorkoutSessions(21);
+  const { data: sessions = [] } = useWorkoutSessions(45);
   const { data: notificationPrefs } = useNotificationPrefs();
 
   const timezone = profile?.timezone || "UTC";
@@ -38,24 +38,27 @@ export function DashboardView() {
   );
   const { data: dailyQuote } = useDailyQuote(localTodayIso);
 
-  const weekDays = useMemo(
+  const scheduleWeeks = useMemo(
     () =>
-      getCurrentWeekDays({
+      getScheduleWeeks({
         localTodayIso,
         workoutDays: profile?.workout_days ?? [],
         routines,
         sessions,
+        weeksBefore: 2,
+        weeksAfter: 2,
       }),
     [localTodayIso, profile?.workout_days, routines, sessions],
   );
 
-  const [selectedDateIso, setSelectedDateIso] = useState<string | null>(null);
-  const activeDateIso =
-    selectedDateIso && weekDays.some((day) => day.dateIso === selectedDateIso)
-      ? selectedDateIso
-      : localTodayIso;
-  const selectedDay =
-    weekDays.find((day) => day.dateIso === activeDateIso) ?? weekDays[0];
+  const todaySummary = useMemo(() => {
+    const currentWeek = scheduleWeeks.find((week) => week.isCurrentWeek);
+    return (
+      currentWeek?.days.find((day) => day.isToday) ??
+      currentWeek?.days[0] ??
+      null
+    );
+  }, [scheduleWeeks]);
 
   const canWrite = subscription ? isSubscriptionActive(subscription) : true;
   const showQuotes = notificationPrefs?.quotes_enabled !== false;
@@ -64,9 +67,9 @@ export function DashboardView() {
     return (
       <div className="flex flex-col gap-5">
         <Skeleton className="h-8 w-44" />
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-44 w-full" />
-        <Skeleton className="h-44 w-full" />
+        <Skeleton className="h-28 w-full rounded-2xl" />
+        <Skeleton className="h-44 w-full rounded-2xl" />
+        <Skeleton className="h-44 w-full rounded-2xl" />
       </div>
     );
   }
@@ -111,14 +114,10 @@ export function DashboardView() {
         </div>
       ) : null}
 
-      <WeeklyScheduleStrip
-        days={weekDays}
-        selectedDateIso={activeDateIso}
-        onSelectDate={setSelectedDateIso}
-      />
+      <WeeklyScheduleStrip key={localTodayIso} weeks={scheduleWeeks} />
 
-      {selectedDay ? (
-        <DayDetailCard day={selectedDay} canWrite={canWrite} />
+      {todaySummary ? (
+        <DayDetailCard day={todaySummary} canWrite={canWrite} />
       ) : null}
 
       <ForgeProgressCard progress={progress} />
