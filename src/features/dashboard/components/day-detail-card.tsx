@@ -59,36 +59,38 @@ export function DayDetailCard({
               );
 
               return (
-                <li
-                  key={routine.id}
-                  className="flex min-h-12 items-center justify-between gap-3 rounded-lg border border-border/80 bg-background/50 px-3.5 py-2.5"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    {isDone ? (
-                      <CheckCircle2
-                        className="size-4 shrink-0 text-success"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Dumbbell
-                        className="size-4 shrink-0 text-forge"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-foreground">
-                        {routine.name}
-                      </p>
-                      {routine.description ? (
-                        <p className="truncate text-xs text-muted-foreground">
-                          {routine.description}
+                <li key={routine.id}>
+                  <Link
+                    href={`/routines/${routine.id}`}
+                    className="flex min-h-12 items-center justify-between gap-3 rounded-lg border border-border/80 bg-background/50 px-3.5 py-2.5 transition-[transform,border-color,background-color] duration-150 ease-[var(--ease-snappy)] hover:border-forge/50 hover:bg-card active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {isDone ? (
+                        <CheckCircle2
+                          className="size-4 shrink-0 text-success"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Dumbbell
+                          className="size-4 shrink-0 text-forge"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">
+                          {routine.name}
                         </p>
-                      ) : null}
+                        {routine.description ? (
+                          <p className="truncate text-xs text-muted-foreground">
+                            {routine.description}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
-                  <Badge variant={isDone ? "success" : "secondary"}>
-                    {isDone ? "Done" : "Planned"}
-                  </Badge>
+                    <Badge variant={isDone ? "success" : "secondary"}>
+                      {isDone ? "Done" : "Planned"}
+                    </Badge>
+                  </Link>
                 </li>
               );
             })}
